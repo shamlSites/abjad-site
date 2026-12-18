@@ -1,0 +1,24 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$code": {
+        ".read": true,
+        ".write": "$code.matches(/^[0-9]{4}$/) && (!data.exists() || data.child('createdAt').val() > now - 172800000)",
+        "players": {
+          "$uid": {
+            "name": { ".validate": "newData.isString() && newData.val().length <= 20" }
+          }
+        },
+        "answers": {
+          "$n": {
+            "$uid": {
+              "$f": { ".validate": "newData.isBoolean() || (newData.isString() && newData.val().length <= 30)" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
