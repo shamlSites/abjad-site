@@ -3,13 +3,15 @@
 "use strict";
 
 /* ================= الثوابت (قواعد مؤقتة تُعدَّل بعد تحليل اللعبة المرجعية) ================= */
-const CATS = ["اسم", "حيوان", "نبات", "جماد", "دولة", "مدينة"];
+const CATS = ["اسم", "حيوان", "نبات", "جماد", "مدينة / قرية", "دولة"];
 const LETTERS = "ابتجحخدرزسشصعغفقكلمنهوي".split("");
 const COUNTDOWN_MS = 3000;     // العد التنازلي قبل بدء الجولة
-const GRACE_MS = 10000;        // مهلة الباقين بعد ضغط «خلصت»
+const GRACE_DEFAULT = 10;      // مهلة الباقين (بالثواني) بعد أول ضغط على «خلصت»، ويختارها المضيف
+const GRACES = [0, 5, 10, 15, 20, 30];
 const PTS_UNIQUE = 10;         // كلمة لم يكتبها غيرك
 const PTS_SHARED = 5;          // كلمة كتبها غيرك أيضًا
 const DURATIONS = [60, 90, 120];
+const graceMs = () => (room.settings && room.settings.grace != null ? +room.settings.grace : GRACE_DEFAULT) * 1000;
 
 /* ================= أدوات ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -183,7 +185,7 @@ async function createRoom() {
     if (snap.exists()) continue;
     code = c;
     try {
-      await R().set({ createdAt: firebase.database.ServerValue.TIMESTAMP, host: me.id, settings: { dur: 90 }, players: { [me.id]: { name: me.name } }, state: { status: "lobby", n: 0 } });
+      await R().set({ createdAt: firebase.database.ServerValue.TIMESTAMP, host: me.id, settings: { dur: 90, grace: GRACE_DEFAULT }, players: { [me.id]: { name: me.name } }, state: { status: "lobby", n: 0 } });
     } catch (e) { return toast("تعذّر إنشاء الغرفة") }
     return enterRoom();
   }
@@ -199,7 +201,7 @@ async function joinRoom(c) {
   enterRoom();
 }
 function enterRoom() {
-  lastKey = "";
+  lastKey = ""; lastMedals = { g: [], s: [] }; animRound = 0;
   history.replaceState(null, "", "?room=" + code);
   unwatchAll();
   watch("", (v) => { if (!v) return; room = v; route() });
@@ -208,7 +210,7 @@ function enterRoom() {
 /* تجربة بلا إنترنت: قاعدة وهمية ولاعبان آليان */
 function startDemo() {
   unwatchAll(); DB = new MockDB(); ONLINE = false; offset = 0; code = "0000";
-  DB.ref("rooms/0000").set({ createdAt: Date.now(), host: me.id, settings: { dur: 60 }, state: { status: "lobby", n: 0 },
+  DB.ref("rooms/0000").set({ createdAt: Date.now(), host: me.id, settings: { dur: 60, grace: GRACE_DEFAULT }, state: { status: "lobby", n: 0 },
     players: { [me.id]: { name: me.name }, bot1: { name: "نور" }, bot2: { name: "سالم" } } });
   enterRoom();
 }
@@ -217,8 +219,8 @@ const BANK = [
   ["حيوان", "أسد أرنب أفعى ثعلب ثور جمل جاموس حصان حمار حمامة خروف خنزير دب دجاجة ذئب ذبابة رخمة زرافة سمكة سلحفاة سنجاب صقر ضفدع ضبع عصفور عقرب غزال غراب فيل فأر فهد قرد قطة كلب كنغر لقلق نمر نسر نحلة نملة هدهد وعل يمامة"],
   ["نبات", "تفاح تمر توت جزر جرجير حمص خيار خس خوخ دراق رمان رز زيتون زعتر سبانخ سفرجل شمام شعير صبار طماطم عنب عدس فراولة فجل فلفل قمح قرنبيط كرز كمثرى كوسا ليمون لوز ملفوف موز مشمش نعناع نخل ورد وردة يقطين ياسمين باذنجان بطيخ بصل برتقال بامية بنجر"],
   ["جماد", "باب بيت بطانية بالون جدار جرس جوال حقيبة حذاء حبل خاتم خزانة دفتر دلو ساعة سيارة سرير سكين شباك صندوق صحن طاولة طبق عجلة عصا علبة قلم قدر قفل كرسي كتاب كوب كاس لمبة لوح مفتاح مقص مرآة مسطرة نافذة نظارة هاتف وسادة ورقة"],
-  ["دولة", "الأردن الإمارات أمريكا إيطاليا إسبانيا ألمانيا إيران إندونيسيا البحرين بريطانيا باكستان بلجيكا البرازيل تونس تركيا تايلند جيبوتي الجزائر الدنمارك روسيا رومانيا سوريا السعودية السودان سويسرا الصين العراق عمان فرنسا فلسطين قطر كندا الكويت كوبا لبنان ليبيا مصر المغرب موريتانيا نيجيريا النرويج الهند هولندا اليابان اليمن اليونان"],
-  ["مدينة", "أبها أبوظبي أمستردام باريس بغداد برلين بيروت بكين تبوك تونس جدة جنيف حلب حائل حمص دبي دمشق الدوحة الرباط الرياض روما سيدني سيول صنعاء صور طرابلس طوكيو عمان عدن غزة فاس القاهرة القطيف الكويت لندن لشبونة مكة مسقط المدينة المنامة مدريد نيويورك الناصرية هافانا وهران ينبع"]
+  ["مدينة", "أبها أبوظبي أمستردام باريس بغداد برلين بيروت بكين تبوك تونس جدة جنيف حلب حائل حمص دبي دمشق الدوحة الرباط الرياض روما سيدني سيول صنعاء صور طرابلس طوكيو عمان عدن غزة فاس القاهرة القطيف الكويت لندن لشبونة مكة مسقط المدينة المنامة مدريد نيويورك الناصرية هافانا وهران ينبع"],
+  ["دولة", "الأردن الإمارات أمريكا إيطاليا إسبانيا ألمانيا إيران إندونيسيا البحرين بريطانيا باكستان بلجيكا البرازيل تونس تركيا تايلند جيبوتي الجزائر الدنمارك روسيا رومانيا سوريا السعودية السودان سويسرا الصين العراق عمان فرنسا فلسطين قطر كندا الكويت كوبا لبنان ليبيا مصر المغرب موريتانيا نيجيريا النرويج الهند هولندا اليابان اليمن اليونان"]
 ].map((x) => x[1].split(" "));
 function runBots(st) {
   if (ONLINE || !st || st.status !== "play") return;
@@ -256,29 +258,40 @@ function lobby() {
   setView("lobby", `
     ${logo()}
     <div class="card"><div class="small mut" style="text-align:center">رمز الغرفة</div><div class="code">${esc(code)}</div>
-      ${ONLINE ? `<button class="btn ghost" id="sh">مشاركة رابط الغرفة</button>` : ""}</div>
+      ${ONLINE ? `<div class="qr" id="qr"></div><div class="small mut" style="text-align:center">امسح الرمز بكاميرا الجوال للدخول مباشرة</div><button class="btn ghost" id="sh">مشاركة رابط الغرفة</button>` : ""}</div>
     <div class="card"><div class="small mut">اللاعبون (<span id="pc">0</span>)</div><div class="chips" id="pl"></div></div>
     <div class="card ${isHost() ? "" : "hide"}" id="hs"><label class="small mut">مدة الجولة</label>
-      <select id="dur">${DURATIONS.map((d) => `<option value="${d}">${d} ثانية</option>`).join("")}</select></div>
+      <select id="dur">${DURATIONS.map((d) => `<option value="${d}">${d} ثانية</option>`).join("")}</select>
+      <label class="small mut">مهلة التسليم بعد أول من يضغط «خلصت»</label>
+      <select id="gr2">${GRACES.map((g) => `<option value="${g}">${g ? g + " ثانية" : "بلا مهلة (فورًا)"}</option>`).join("")}</select></div>
     <div class="sticky"><button class="btn sun" id="st"></button></div>
     <button class="btn ghost" id="lv">خروج</button>`);
   $("#dur").value = (room.settings && room.settings.dur) || 90;
   $("#dur").onchange = (e) => R("settings/dur").set(+e.target.value);
+  $("#gr2").value = room.settings && room.settings.grace != null ? room.settings.grace : GRACE_DEFAULT;
+  $("#gr2").onchange = (e) => R("settings/grace").set(+e.target.value);
+  const qb = $("#qr"); if (qb && window.qrSvg) { try { qb.innerHTML = window.qrSvg(roomUrl()) } catch (e) { qb.remove() } }
+  shownChips = new Set();
   $("#st").onclick = () => startRound();
   $("#lv").onclick = leave;
   const sh = $("#sh"); if (sh) sh.onclick = shareRoom;
   lobbyUpdate();
 }
+let shownChips = new Set();
+const roomUrl = () => location.origin + location.pathname + "?room=" + code;
 function lobbyUpdate() {
   const ids = Object.keys(players());
   $("#pc").textContent = ids.length;
-  $("#pl").innerHTML = ids.map((u) => `<span class="chip ${u === me.id ? "me" : ""} ${u === room.host ? "host" : ""}">${pname(u)}</span>`).join("");
+  $("#pl").innerHTML = ids.map((u) => `<span class="chip ${u === me.id ? "me" : ""} ${u === room.host ? "host" : ""} ${shownChips.has(u) ? "" : "new"}">${pname(u)}</span>`).join("");
+  ids.forEach((u) => shownChips.add(u));
+  const gs = $("#gr2"); if (gs && room.settings && room.settings.grace != null && document.activeElement !== gs) gs.value = room.settings.grace;
+  const ds = $("#dur"); if (ds && room.settings && room.settings.dur && document.activeElement !== ds) ds.value = room.settings.dur;
   const b = $("#st"); if (!b) return;
   if (isHost()) { b.textContent = ids.length < 2 ? "بانتظار لاعب آخر على الأقل" : "ابدأ الجولة"; b.disabled = ids.length < 2 }
   else { b.textContent = "بانتظار المضيف ليبدأ…"; b.disabled = true }
 }
 async function shareRoom() {
-  const url = location.origin + location.pathname + "?room=" + code, text = "تعال العب أبجد معي! رمز الغرفة " + code;
+  const url = roomUrl(), text = "تعال العب أبجد معي! رمز الغرفة " + code;
   try { if (navigator.share) { await navigator.share({ text, url }); return } } catch (e) { if (e && e.name === "AbortError") return }
   try { await navigator.clipboard.writeText(text + "\n" + url); toast("تم نسخ الرابط") } catch (e) { prompt("انسخ الرابط:", url) }
 }
@@ -326,10 +339,10 @@ function effEnd(st) { return st.grace ? Math.min(st.endsAt, st.grace.endsAt) : s
 function playUpdate(st) {
   if (view !== "play" || !st || st.status !== "play") return;
   const t = now(), start = st.startAt, end = effEnd(st), pre = t < start, over = t >= end;
-  const ct = $("#ct"); if (ct) { ct.classList.toggle("hide", !pre); if (pre) $("#cn").textContent = Math.max(1, Math.ceil((start - t) / 1000)) }
+  const ct = $("#ct"); if (ct) { ct.classList.toggle("hide", !pre); if (pre) bump($("#cn"), Math.max(1, Math.ceil((start - t) / 1000))) }
   const left = Math.max(0, Math.ceil((end - Math.max(t, start)) / 1000)), total = (st.endsAt - st.startAt) / 1000;
   $("#tn").textContent = left; $("#ti").style.width = Math.max(0, Math.min(100, (end - Math.max(t, start)) / (st.endsAt - st.startAt) * 100)) + "%";
-  $("#tb").classList.toggle("low", left <= 10);
+  $("#tb").classList.toggle("low", left <= 10); $("#tn").classList.toggle("low", left <= 10 && !pre);
   const mineDone = !!((room.answers && room.answers[st.n] && room.answers[st.n][me.id] || {}).done);
   const locked = pre || over || mineDone;
   CATS.forEach((_, i) => { const inp = $("#i" + i); if (inp) { inp.disabled = locked; if (!pre && !locked && i === 0 && !inp.dataset.fx) { inp.dataset.fx = 1; inp.focus() } } });
@@ -349,7 +362,8 @@ function saveDraft(n, done) {
 function finalFlush(n) { clearTimeout(saveT); CATS.forEach((_, i) => { const inp = $("#i" + i); if (inp) drafts["c" + i] = inp.value }); return saveDraft(n, true) }
 function pressDone(n, uid) {
   if (uid === me.id) { CATS.forEach((_, i) => { const inp = $("#i" + i); if (inp) drafts["c" + i] = inp.value }); saveDraft(n, true) }
-  R("state").transaction((s) => { if (s && s.status === "play" && s.n === n && !s.grace) { s.grace = { by: uid, endsAt: Math.min(s.endsAt, now() + GRACE_MS) }; return s } return undefined });
+  const gm = graceMs();
+  R("state").transaction((s) => { if (s && s.status === "play" && s.n === n && !s.grace) { s.grace = { by: uid, endsAt: Math.min(s.endsAt, now() + gm) }; return s } return undefined });
 }
 function scheduleResult(st) {
   setTimeout(() => R("state").transaction((s) => { if (s && s.status === "play" && s.n === st.n) { s.status = "result"; return s } return undefined }), 1500 + Math.random() * 1500);
@@ -359,7 +373,7 @@ function scheduleResult(st) {
 function result(st) {
   setView("result", `
     <div class="topbar"><div class="letter" style="width:70px;height:70px;font-size:46px">${esc(st.letter)}</div><div><h2>نتائج الجولة ${st.n}</h2><div class="small mut" id="sub"></div></div></div>
-    <div class="tw"><table id="tb"></table></div>
+    <div class="tw" id="tw"><table id="tb"></table></div>
     <div class="lg"><span><b class="gu">+${PTS_UNIQUE}</b> كلمة لم يكتبها غيرك</span><span><b class="gs">+${PTS_SHARED}</b> كلمة مشتركة</span><span><b>✗</b> لا تبدأ بالحرف</span></div>
     <div class="small mut">اسحب الجدول يمينًا ويسارًا لرؤية كل الفئات.</div>
     <div class="sticky"><button class="btn sun" id="nx"></button></div>
@@ -367,22 +381,55 @@ function result(st) {
   $("#nx").onclick = () => startRound(); $("#lv").onclick = leave;
   resultUpdate(st);
 }
+let lastMedals = { g: [], s: [] }, animRound = 0;
+function bump(el, v) { if (!el || el.textContent === String(v)) return; el.textContent = v; el.style.animation = "none"; void el.offsetWidth; el.style.animation = "" }
+function countTo(el, from, to, ms) { const t0 = performance.now(); (function f(t) { if (!el.isConnected) return; const k = Math.min(1, (t - t0) / ms); el.textContent = Math.round(from + (to - from) * k); if (k < 1) requestAnimationFrame(f) })(t0) }
+function fly(fromEl, toEl, html, cls, done) {
+  if (!fromEl || !toEl || !fromEl.isConnected || !toEl.isConnected) return done && done();
+  const a = fromEl.getBoundingClientRect(), b = toEl.getBoundingClientRect(), c = document.createElement("div");
+  c.className = "fly " + cls; c.innerHTML = html; c.style.left = a.left + a.width / 2 + "px"; c.style.top = a.top + a.height / 2 + "px"; document.body.appendChild(c);
+  requestAnimationFrame(() => requestAnimationFrame(() => { c.style.transform = `translate(calc(-50% + ${b.left - a.left + (b.width - a.width) / 2}px), calc(-50% + ${b.top - a.top + (b.height - a.height) / 2}px)) scale(1.25)` }));
+  setTimeout(() => { c.remove(); done && done() }, 900);
+}
 function resultUpdate(st) {
   if (view !== "result" || !st) return;
   const ans = room.answers || {}, letters = room.letters || {};
   const per = {}, totals = {}; Object.keys(players()).forEach((u) => (totals[u] = 0));
   Object.keys(letters).forEach((n) => { per[n] = scoreRound(ans[n] || {}, letters[n]); Object.keys(per[n]).forEach((u) => { totals[u] = (totals[u] || 0) + per[n][u].total }) });
-  const cur = per[st.n] || {}, ids = Object.keys(players());
-  const order = ids.slice().sort((a, b) => (totals[b] || 0) - (totals[a] || 0));
-  const medals = ["🥇", "🥈", "🥉"];
+  const cur = per[st.n] || {}, ids = Object.keys(players()), rt = (u) => (cur[u] || {}).total || 0;
+  // الترتيب بحسب نقاط هذه الجولة فقط (والتعادل بالرصيد الكلي)
+  const order = ids.slice().sort((a, b) => rt(b) - rt(a) || (totals[b] || 0) - (totals[a] || 0));
+  // القلادات: ذهبية لأعلى نقاط في الجولة، فضية للتي تليها
+  const tops = Array.from(new Set(order.map(rt).filter((v) => v > 0))).sort((a, b) => b - a);
+  const medals = { g: order.filter((u) => tops[0] != null && rt(u) === tops[0]), s: order.filter((u) => tops[1] != null && rt(u) === tops[1]) };
+  const first = animRound !== st.n, prev = lastMedals, MJ = { g: "🥇", s: "🥈" };
+  const moves = [];
+  if (first) ["g", "s"].forEach((t) => medals[t].forEach((u) => { if (prev[t].length && !prev[t].includes(u) && ids.includes(prev[t][0])) moves.push({ t, u, from: prev[t][0] }) }));
+  const hidden = new Set(moves.map((m) => m.t + m.u)), isNew = (t, u) => first && !prev[t].length && medals[t].includes(u);
   const cell = (u, i) => {
     const w = ((ans[st.n] || {})[u] || {})["c" + i], p = (((cur[u] || {}).pts) || [])[i] || 0, cl = p === PTS_UNIQUE ? "u" : p === PTS_SHARED ? "s" : "z";
     return `<td class="c ${cl}"><span class="w">${w ? esc(w) : "—"}</span><span class="p">${p ? "+" + p : (w ? "✗" : "0")}</span></td>`;
   };
-  $("#tb").innerHTML = `<thead><tr><th>اللاعب</th>${CATS.map((c) => `<th>${c}</th>`).join("")}<th>المجموع</th><th>الرصيد الكلي</th></tr></thead><tbody>` +
-    order.map((u, i) => `<tr class="${u === me.id ? "me" : ""}"><th><span class="medal">${medals[i] || ""}</span>${pname(u)}</th>${CATS.map((_, k) => cell(u, k)).join("")}<td class="tt r">${(cur[u] || {}).total || 0}</td><td class="tt">${totals[u] || 0}</td></tr>`).join("") + `</tbody>`;
+  const med = (u) => ["g", "s"].filter((t) => medals[t].includes(u)).map((t) => `<span class="md ${isNew(t, u) ? "pop" : ""}" id="md-${t}-${esc(u)}" ${hidden.has(t + u) ? 'style="visibility:hidden"' : ""}>${MJ[t]}</span>`).join("");
+  $("#tw").classList.toggle("anim", first);
+  $("#tb").innerHTML = `<thead><tr><th>اللاعب</th>${CATS.map((c) => `<th>${c}</th>`).join("")}<th>مجموع الجولة</th><th>الرصيد الكلي</th></tr></thead><tbody>` +
+    order.map((u) => `<tr class="${u === me.id ? "me" : ""}"><th><span class="ms" id="ms-${esc(u)}">${med(u)}</span>${pname(u)}</th>${CATS.map((_, k) => cell(u, k)).join("")}<td class="tt r" id="rt-${esc(u)}">${rt(u)}</td><td class="tt" id="bt-${esc(u)}">${first ? (totals[u] || 0) - rt(u) : totals[u] || 0}</td></tr>`).join("") + `</tbody>`;
   $("#sub").textContent = ids.length + " لاعبين · الجولة " + st.n;
   const nx = $("#nx"); nx.textContent = isHost() ? "جولة جديدة" : "بانتظار المضيف…"; nx.disabled = !isHost();
+  lastMedals = { g: medals.g.slice(), s: medals.s.slice() };
+  if (!first) return;
+  animRound = st.n;
+  // 1) الأرقام تنتقل من مجموع الجولة إلى الرصيد الكلي
+  setTimeout(() => order.forEach((u, i) => {
+    const r = $("#rt-" + u), bt = $("#bt-" + u), v = rt(u), tot = totals[u] || 0; if (!r || !bt) return;
+    if (!v) { bt.textContent = tot; return }
+    setTimeout(() => fly(r, bt, "+" + v, "num", () => { countTo(bt, tot - v, tot, 600); bt.classList.add("hit"); setTimeout(() => bt.classList.remove("hit"), 900) }), i * 120);
+  }), 700);
+  // 2) القلادة تنتقل من حاملها السابق إلى الجديد
+  moves.forEach((m, i) => setTimeout(() => {
+    const src = $("#ms-" + m.from), dst = $("#md-" + m.t + "-" + m.u);
+    fly(src, dst, MJ[m.t], "medalfly", () => { if (dst && dst.isConnected) { dst.style.visibility = ""; dst.classList.add("pop") } });
+  }, 2100 + i * 250));
 }
 
 /* ================= الإقلاع ================= */
