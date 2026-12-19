@@ -96,7 +96,7 @@ tr.me th{outline:2px solid var(--mint);outline-offset:-2px}
 .acct a,.greet a{color:var(--mint);text-decoration:underline;font-weight:800}
 .greet{font-size:18px}
 .gl{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--dark);color:var(--sun);font-weight:900;margin-inline-end:8px;font-size:15px}
-.foot{display:flex;flex-wrap:wrap;gap:10px 14px;justify-content:center;align-items:center;font-size:14px;margin-top:auto;padding:16px 0 4px;border-top:1px solid rgba(255,255,255,.08)}
+.foot{display:flex;flex-wrap:nowrap;gap:8px;justify-content:center;align-items:center;font-size:clamp(10.5px,3.4vw,14px);margin-top:auto;padding:16px 0 4px;border-top:1px solid rgba(255,255,255,.08);white-space:nowrap}
 .foot a{color:var(--mut);text-decoration:none}
 .foot a:hover{color:var(--tx,#fff)}
 .foot i{font-style:normal;opacity:.4}
