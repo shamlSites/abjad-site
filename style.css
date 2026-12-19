@@ -157,3 +157,8 @@ input:focus,select:focus{box-shadow:0 0 0 4px rgba(94,234,212,.18)}
 .tw.anim td.c .w{animation:pop .4s backwards .3s}
 .foot a{transition:color .2s}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* فحص الذكاء الاصطناعي */
+.chk{display:flex;align-items:center;justify-content:center;gap:12px;padding:26px 14px;border:2px dashed var(--line);border-radius:18px;color:var(--mut);font-weight:800;animation:up .4s backwards}
+.chk .sp{width:22px;height:22px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--sun);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}

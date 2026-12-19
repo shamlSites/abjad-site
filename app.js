@@ -34,14 +34,15 @@ function isValid(word, letter) {
 }
 
 /* احتساب جولة واحدة: answers = { uid: { c0..c5 } } → { uid: {pts:[..], valid:[..], total} } */
-function scoreRound(answers, letter) {
+function scoreRound(answers, letter, bad) {
+  const okw = (w, i) => !!(w && isValid(w, letter) && !(bad && bad.has(i + "|" + core(w))));
   const out = {}; const uids = Object.keys(answers || {});
   uids.forEach((u) => (out[u] = { pts: [], valid: [], total: 0 }));
   CATS.forEach((_, i) => {
     const seen = {};
-    uids.forEach((u) => { const w = (answers[u] || {})["c" + i]; if (w && isValid(w, letter)) { const k = core(w); seen[k] = (seen[k] || 0) + 1 } });
+    uids.forEach((u) => { const w = (answers[u] || {})["c" + i]; if (okw(w, i)) { const k = core(w); seen[k] = (seen[k] || 0) + 1 } });
     uids.forEach((u) => {
-      const w = (answers[u] || {})["c" + i]; const ok = !!(w && isValid(w, letter));
+      const w = (answers[u] || {})["c" + i]; const ok = okw(w, i);
       const p = ok ? (seen[core(w)] === 1 ? PTS_UNIQUE : PTS_SHARED) : 0;
       out[u].pts.push(p); out[u].valid.push(ok); out[u].total += p;
     });
@@ -373,15 +374,39 @@ function scheduleResult(st, fast) {
 }
 
 /* ---- النتائج ---- */
+const badSet = (n) => new Set(((room.verdicts || {})[n] || {}).bad || []);
+const verdictDone = (n) => !!((room.verdicts || {})[n] || {}).done;
+let gaveUp = 0;
+/* فحص الكلمات بالذكاء الاصطناعي: لاعب واحد فقط (من يسبق بالحجز) يرسل الكلمات ويكتب الحكم للجميع */
+async function runCheck(st) {
+  if (!ONLINE) return;
+  const n = st.n;
+  try {
+    const res = await R("verdicts/" + n).transaction((v) => (v ? undefined : { by: me.id, done: false }));
+    if (!res || !res.committed) return;
+    const ans = (await R("answers/" + n).once("value")).val() || {}, items = [], keys = [];
+    Object.keys(ans).forEach((u) => CATS.forEach((c, i) => { const w = ans[u]["c" + i]; if (w && isValid(w, st.letter)) { const k = i + "|" + core(w); if (!keys.includes(k)) { keys.push(k); items.push({ c, w }) } } }));
+    let bad = [];
+    try {
+      if (items.length) {
+        const r = await fetch("/api/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ letter: st.letter, items }) });
+        const j = await r.json(); if (j && j.ok) bad = j.bad.map((ix) => keys[ix]).filter(Boolean);
+      }
+    } catch (e) {}
+    await R("verdicts/" + n).set({ by: me.id, done: true, bad });
+  } catch (e) { console.error(e) }
+}
 function result(st) {
   setView("result", `
     <div class="topbar"><div class="letter" style="width:70px;height:70px;font-size:46px">${esc(st.letter)}</div><div><h2>نتائج الجولة ${st.n}</h2><div class="small mut" id="sub"></div></div></div>
+    <div class="chk hide" id="chk"><span class="sp"></span>جارٍ فحص الكلمات بالذكاء الاصطناعي…</div>
     <div class="tw" id="tw"><table id="tb"></table></div>
-    <div class="lg"><span><b class="gu">+${PTS_UNIQUE}</b> كلمة لم يكتبها غيرك</span><span><b class="gs">+${PTS_SHARED}</b> كلمة مشتركة</span><span><b>✗</b> لا تبدأ بالحرف</span></div>
+    <div class="lg"><span><b class="gu">+${PTS_UNIQUE}</b> كلمة لم يكتبها غيرك</span><span><b class="gs">+${PTS_SHARED}</b> كلمة مشتركة</span><span><b>✗</b> كلمة مرفوضة</span></div>
     <div class="small mut">اسحب الجدول يمينًا ويسارًا لرؤية كل الفئات.</div>
     <div class="sticky"><button class="btn sun" id="nx"></button></div>
     <button class="btn ghost" id="lv">خروج</button>`);
   $("#nx").onclick = () => startRound(); $("#lv").onclick = leave;
+  if (ONLINE) { setTimeout(() => runCheck(st), 400); setTimeout(() => { gaveUp = st.n; if (view === "result" && room.state && room.state.n === st.n) resultUpdate(room.state) }, 9000) }
   resultUpdate(st);
 }
 let lastMedals = { g: [], s: [] }, animRound = 0;
@@ -396,9 +421,12 @@ function fly(fromEl, toEl, html, cls, done) {
 }
 function resultUpdate(st) {
   if (view !== "result" || !st) return;
+  const waiting = ONLINE && !verdictDone(st.n) && gaveUp !== st.n;
+  $("#chk").classList.toggle("hide", !waiting); $("#tw").classList.toggle("hide", waiting);
+  if (waiting) { $("#nx").disabled = true; $("#nx").textContent = "نفحص الكلمات…"; return }
   const ans = room.answers || {}, letters = room.letters || {};
   const per = {}, totals = {}; Object.keys(players()).forEach((u) => (totals[u] = 0));
-  Object.keys(letters).forEach((n) => { per[n] = scoreRound(ans[n] || {}, letters[n]); Object.keys(per[n]).forEach((u) => { totals[u] = (totals[u] || 0) + per[n][u].total }) });
+  Object.keys(letters).forEach((n) => { per[n] = scoreRound(ans[n] || {}, letters[n], badSet(n)); Object.keys(per[n]).forEach((u) => { totals[u] = (totals[u] || 0) + per[n][u].total }) });
   const cur = per[st.n] || {}, ids = Object.keys(players()), rt = (u) => (cur[u] || {}).total || 0;
   // الترتيب بحسب نقاط هذه الجولة فقط (والتعادل بالرصيد الكلي)
   const order = ids.slice().sort((a, b) => rt(b) - rt(a) || (totals[b] || 0) - (totals[a] || 0));
@@ -411,7 +439,7 @@ function resultUpdate(st) {
   const hidden = new Set(moves.map((m) => m.t + m.u)), isNew = (t, u) => first && !prev[t].length && medals[t].includes(u);
   const cell = (u, i) => {
     const w = ((ans[st.n] || {})[u] || {})["c" + i], p = (((cur[u] || {}).pts) || [])[i] || 0, cl = p === PTS_UNIQUE ? "u" : p === PTS_SHARED ? "s" : "z";
-    return `<td class="c ${cl}"><span class="w">${w ? esc(w) : "—"}</span><span class="p">${p ? "+" + p : (w ? "✗" : "0")}</span></td>`;
+    return `<td class="c ${cl}"><span class="w">${w ? esc(w) : "—"}</span><span class="p">${p ? "+" + p : (w ? (isValid(w, st.letter) ? "✗ مرفوضة" : "✗") : "0")}</span></td>`;
   };
   const med = (u) => ["g", "s"].filter((t) => medals[t].includes(u)).map((t) => `<span class="md ${isNew(t, u) ? "pop" : ""}" id="md-${t}-${esc(u)}" ${hidden.has(t + u) ? 'style="visibility:hidden"' : ""}>${MJ[t]}</span>`).join("");
   $("#tw").classList.toggle("anim", first);
