@@ -338,7 +338,10 @@ function mark(i, letter) {
 function effEnd(st) { return st.grace ? Math.min(st.endsAt, st.grace.endsAt) : st.endsAt }
 function playUpdate(st) {
   if (view !== "play" || !st || st.status !== "play") return;
-  const t = now(), start = st.startAt, end = effEnd(st), pre = t < start, over = t >= end;
+  const t = now(), start = st.startAt, end = effEnd(st), pre = t < start;
+  const ansN = (room.answers && room.answers[st.n]) || {}, ids = Object.keys(players());
+  const allDone = !pre && ids.length > 1 && ids.every((u) => (ansN[u] || {}).done);   // الكل ضغط «خلصت»: ننتقل للنتائج فورًا
+  const over = t >= end || allDone;
   const ct = $("#ct"); if (ct) { ct.classList.toggle("hide", !pre); if (pre) bump($("#cn"), Math.max(1, Math.ceil((start - t) / 1000))) }
   const left = Math.max(0, Math.ceil((end - Math.max(t, start)) / 1000)), total = (st.endsAt - st.startAt) / 1000;
   $("#tn").textContent = left; $("#ti").style.width = Math.max(0, Math.min(100, (end - Math.max(t, start)) / (st.endsAt - st.startAt) * 100)) + "%";
@@ -350,7 +353,7 @@ function playUpdate(st) {
   const bn = $("#bn");
   if (st.grace && !over) { bn.classList.remove("hide"); bn.textContent = (st.grace.by === me.id ? "أنهيت إجاباتك. " : pname2(st.grace.by) + " خلّص! ") + "باقي " + left + " ث" }
   else bn.classList.add("hide");
-  if (over) { if (flushed !== st.n) { flushed = st.n; finalFlush(st.n); scheduleResult(st) } $("#tn").textContent = "0"; bn.classList.remove("hide"); bn.textContent = "انتهى الوقت… نحسب النتائج" }
+  if (over) { if (flushed !== st.n) { flushed = st.n; finalFlush(st.n); scheduleResult(st, allDone) } $("#tn").textContent = "0"; bn.classList.remove("hide"); bn.textContent = allDone ? "الكل خلّص! نحسب النتائج" : "انتهى الوقت… نحسب النتائج" }
 }
 const pname2 = (u) => (players()[u] || {}).name || "لاعب";
 function scheduleSave(n) { clearTimeout(saveT); saveT = setTimeout(() => saveDraft(n), 500) }
@@ -365,8 +368,8 @@ function pressDone(n, uid) {
   const gm = graceMs();
   R("state").transaction((s) => { if (s && s.status === "play" && s.n === n && !s.grace) { s.grace = { by: uid, endsAt: Math.min(s.endsAt, now() + gm) }; return s } return undefined });
 }
-function scheduleResult(st) {
-  setTimeout(() => R("state").transaction((s) => { if (s && s.status === "play" && s.n === st.n) { s.status = "result"; return s } return undefined }), 1500 + Math.random() * 1500);
+function scheduleResult(st, fast) {
+  setTimeout(() => R("state").transaction((s) => { if (s && s.status === "play" && s.n === st.n) { s.status = "result"; return s } return undefined }), fast ? 300 + Math.random() * 500 : 1500 + Math.random() * 1500);
 }
 
 /* ---- النتائج ---- */
