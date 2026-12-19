@@ -24,6 +24,7 @@ export async function onRequestPost({ request, env }) {
 ${list}
 أجب بـ JSON فقط بهذا الشكل: {"bad":[أرقام الأسطر المرفوضة]}`;
 
+  const errs = [];
   for (const model of MODELS) {
     try {
       const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 12000);
@@ -33,12 +34,12 @@ ${list}
         body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0, responseMimeType: "application/json", thinkingConfig: model.includes("2.5") ? { thinkingBudget: 0 } : undefined } })
       });
       clearTimeout(t);
-      if (!r.ok) continue;
+      if (!r.ok) { let m = ""; try { m = ((await r.json()).error || {}).message || "" } catch (e) {} errs.push(model + " " + r.status + " " + m.slice(0, 160).replace(env.GEMINI_API_KEY, "***")); continue }
       const j = await r.json(), txt = (((j.candidates || [])[0] || {}).content || {}).parts;
       const out = JSON.parse((txt || []).map((p) => p.text || "").join("") || "{}");
       const bad = (Array.isArray(out.bad) ? out.bad : []).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < items.length);
       return json({ ok: true, bad: Array.from(new Set(bad)) });
-    } catch (e) { /* ننتقل للنموذج التالي */ }
+    } catch (e) { errs.push(model + " " + String(e && e.message || e).slice(0, 100)) }
   }
-  return json({ ok: false, bad: [] });
+  return json({ ok: false, bad: [], why: errs });
 }
