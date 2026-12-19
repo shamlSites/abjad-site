@@ -3,7 +3,7 @@
 "use strict";
 
 /* ================= الثوابت (قواعد مؤقتة تُعدَّل بعد تحليل اللعبة المرجعية) ================= */
-const CATS = ["إنسان", "حيوان", "نبات", "جماد", "دولة", "مدينة"];
+const CATS = ["اسم", "حيوان", "نبات", "جماد", "دولة", "مدينة"];
 const LETTERS = "ابتجحخدرزسشصعغفقكلمنهوي".split("");
 const COUNTDOWN_MS = 3000;     // العد التنازلي قبل بدء الجولة
 const GRACE_MS = 10000;        // مهلة الباقين بعد ضغط «خلصت»
@@ -305,8 +305,9 @@ function scheduleResult(st) {
 function result(st) {
   setView("result", `
     <div class="topbar"><div class="letter" style="width:70px;height:70px;font-size:46px">${esc(st.letter)}</div><div><h2>نتائج الجولة ${st.n}</h2><div class="small mut" id="sub"></div></div></div>
-    <div class="card board"><h3 style="color:var(--sun)">الترتيب العام</h3><div class="res" id="bd"></div></div>
-    <div id="cs" class="fields"></div>
+    <div class="tw"><table id="tb"></table></div>
+    <div class="lg"><span><b class="gu">+${PTS_UNIQUE}</b> كلمة لم يكتبها غيرك</span><span><b class="gs">+${PTS_SHARED}</b> كلمة مشتركة</span><span><b>✗</b> لا تبدأ بالحرف</span></div>
+    <div class="small mut">اسحب الجدول يمينًا ويسارًا لرؤية كل الفئات.</div>
     <div class="sticky"><button class="btn sun" id="nx"></button></div>
     <button class="btn ghost" id="lv">خروج</button>`);
   $("#nx").onclick = () => startRound(); $("#lv").onclick = leave;
@@ -320,12 +321,13 @@ function resultUpdate(st) {
   const cur = per[st.n] || {}, ids = Object.keys(players());
   const order = ids.slice().sort((a, b) => (totals[b] || 0) - (totals[a] || 0));
   const medals = ["🥇", "🥈", "🥉"];
-  $("#bd").innerHTML = order.map((u, i) => `<div class="rr ${u === me.id ? "me" : ""}"><span class="medal">${medals[i] || ""}</span><span class="w">${pname(u)}</span><span class="small mut">+${(cur[u] || {}).total || 0}</span><span class="p">${totals[u] || 0}</span></div>`).join("");
-  $("#cs").innerHTML = CATS.map((c, i) => `<div class="card cat"><h3>${c}</h3><div class="res">${ids.slice().sort((a, b) => (((cur[b] || {}).pts || [])[i] || 0) - (((cur[a] || {}).pts || [])[i] || 0)).map((u) => {
-    const w = ((ans[st.n] || {})[u] || {})["c" + i], p = ((cur[u] || {}).pts || [])[i] || 0, cl = p === PTS_UNIQUE ? "u" : p === PTS_SHARED ? "s" : "z";
-    return `<div class="rr ${cl} ${u === me.id ? "me" : ""}"><span class="n">${pname(u)}</span><span class="w">${w ? esc(w) : "—"}</span><span class="p">${p ? "+" + p : (w ? "✗" : "0")}</span></div>`
-  }).join("")}</div></div>`).join("");
-  $("#sub").textContent = "كلمة لم يكتبها غيرك: " + PTS_UNIQUE + " نقاط · كلمة مشتركة: " + PTS_SHARED + " نقاط";
+  const cell = (u, i) => {
+    const w = ((ans[st.n] || {})[u] || {})["c" + i], p = (((cur[u] || {}).pts) || [])[i] || 0, cl = p === PTS_UNIQUE ? "u" : p === PTS_SHARED ? "s" : "z";
+    return `<td class="c ${cl}"><span class="w">${w ? esc(w) : "—"}</span><span class="p">${p ? "+" + p : (w ? "✗" : "0")}</span></td>`;
+  };
+  $("#tb").innerHTML = `<thead><tr><th>اللاعب</th>${CATS.map((c) => `<th>${c}</th>`).join("")}<th>المجموع</th><th>الرصيد الكلي</th></tr></thead><tbody>` +
+    order.map((u, i) => `<tr class="${u === me.id ? "me" : ""}"><th><span class="medal">${medals[i] || ""}</span>${pname(u)}</th>${CATS.map((_, k) => cell(u, k)).join("")}<td class="tt r">${(cur[u] || {}).total || 0}</td><td class="tt">${totals[u] || 0}</td></tr>`).join("") + `</tbody>`;
+  $("#sub").textContent = ids.length + " لاعبين · الجولة " + st.n;
   const nx = $("#nx"); nx.textContent = isHost() ? "جولة جديدة" : "بانتظار المضيف…"; nx.disabled = !isHost();
 }
 
