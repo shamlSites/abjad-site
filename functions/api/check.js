@@ -2,7 +2,7 @@
    المفتاح يُقرأ من السر GEMINI_API_KEY ولا يظهر للاعبين.
    الطلب:  POST /api/check  {letter, items:[{c:"حيوان", w:"بقرة"}, ...]}
    الرد:   {ok:true, bad:[فهارس الكلمات المرفوضة]}  أو {ok:false, bad:[]} عند أي عطل (يُسامَح اللاعب). */
-const MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"];
+const MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 
 export async function onRequestPost({ request, env }) {
@@ -31,7 +31,7 @@ ${list}
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST", signal: ctl.signal,
         headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0, responseMimeType: "application/json", thinkingConfig: model.includes("2.5") ? { thinkingBudget: 0 } : undefined } })
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0, responseMimeType: "application/json" } })
       });
       clearTimeout(t);
       if (!r.ok) { let m = ""; try { m = ((await r.json()).error || {}).message || "" } catch (e) {} errs.push(model + " " + r.status + " " + m.slice(0, 160).replace(env.GEMINI_API_KEY, "***")); continue }
