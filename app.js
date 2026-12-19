@@ -75,8 +75,23 @@ class MockRef {
 
 /* ================= الحالة العامة ================= */
 let DB = null, ONLINE = false, offset = 0;
-const me = { id: store.get("ab_id") || ("u" + Math.random().toString(36).slice(2, 10)), name: store.get("ab_name") || "" };
-store.set("ab_id", me.id);
+const sess = { m: {}, get(k) { try { return sessionStorage.getItem(k) } catch (e) { return this.m[k] || null } }, set(k, v) { this.m[k] = v; try { sessionStorage.setItem(k, v) } catch (e) {} } };
+const guestId = store.get("ab_id") || ("u" + Math.random().toString(36).slice(2, 10)); store.set("ab_id", guestId);
+const me = { id: guestId, name: "", google: false };
+let AUTH = null;
+function setUser(u) {
+  if (u) { me.id = u.uid; me.google = true; me.gmail = u.displayName || ""; me.name = store.get("ab_gname_" + u.uid) || "" }
+  else { me.id = guestId; me.google = false; me.gmail = ""; me.name = sess.get("ab_name") || "" }
+}
+function saveName(v) {
+  me.name = v;
+  if (me.google) { store.set("ab_gname_" + me.id, v); try { DB && DB.ref("users/" + me.id + "/name").set(v).catch(() => {}) } catch (e) {} }
+  else sess.set("ab_name", v);
+}
+async function pullSavedName() { // اسم محفوظ على حساب قوقل من جهاز آخر (إن سمحت القواعد)
+  if (!me.google || me.name || !DB || !ONLINE) return;
+  try { const sn = await DB.ref("users/" + me.id + "/name").once("value"); const v = sn.val(); if (v) { me.name = v; store.set("ab_gname_" + me.id, v); if (view === "home") home() } } catch (e) {}
+}
 let code = null, room = {}, offs = [], tick = null, view = "", bots = [];
 const now = () => Date.now() + offset;
 
@@ -86,6 +101,7 @@ function initFirebase() {
   try {
     if (!firebase.apps.length) firebase.initializeApp(window.ABJAD_FIREBASE);
     DB = firebase.database(); ONLINE = true;
+    try { AUTH = firebase.auth ? firebase.auth() : null } catch (e) { AUTH = null }
     DB.ref(".info/serverTimeOffset").on("value", (s) => { offset = s.val() || 0 });
     return true;
   } catch (e) { console.error(e); return false }
@@ -96,29 +112,67 @@ function unwatchAll() { offs.forEach((f) => f()); offs = []; clearInterval(tick)
 
 /* ================= الشاشات ================= */
 const app = $("#app");
-function logo() { return `<div class="brand"><div class="mark">أ</div><div><b>أبجد</b></div></div>` }
+function logo() { return `<a class="brand" href="/"><div class="mark">أ</div><img class="wm" src="/img/wordmark.png" alt="أبجد"></a>` }
+function foot() { return `<div class="foot"><a href="/how/">كيف تلعب</a><a href="/privacy/">الخصوصية</a><a href="/terms/">الشروط</a></div>` }
 function setView(v, html) { view = v; app.innerHTML = html }
 
 function home() {
   unwatchAll(); code = null; room = {};
   const can = fbReady();
   const q = new URLSearchParams(location.search).get("room") || "";
+  const known = me.google && me.name;
   setView("home", `
     ${logo()}
     <p class="tag">حرف عشوائي وست فئات. اكتب كلمات تبدأ بالحرف قبل انتهاء الوقت، والكلمة التي لا يكتبها غيرك تساوي نقاطًا أكثر.</p>
+    ${me.google ? `<div class="acct"><span>مسجّل بحساب قوقل${me.gmail ? " · " + esc(me.gmail) : ""}</span><a href="#" id="so">خروج</a></div>` : ""}
     <div class="card">
-      <label class="small mut">اسمك</label>
-      <input id="nm" maxlength="14" autocomplete="off" placeholder="مثال: سارة" value="${esc(me.name)}">
+      ${known ? `<div id="gr" class="greet">أهلًا، <b>${esc(me.name)}</b> <a href="#" id="ch">تغيير</a></div>` : ""}
+      <div id="nmw" class="${known ? "hide" : ""}"><label class="small mut">اسمك</label>
+      <input id="nm" maxlength="14" autocomplete="off" placeholder="مثال: سارة" value="${esc(me.name)}"></div>
       <button class="btn sun" id="mk" ${can ? "" : "disabled"}>إنشاء غرفة</button>
       <div class="sep">أو ادخل بالرمز</div>
       <div class="row"><input id="cd" inputmode="numeric" maxlength="4" placeholder="رمز من ٤ أرقام" value="${esc(q)}" style="direction:ltr;text-align:center"><button class="btn fix" id="jn" style="width:auto" ${can ? "" : "disabled"}>دخول</button></div>
       ${can ? "" : `<p class="small mut">اللعب عبر الإنترنت غير مفعّل بعد. يمكنك تجربة اللعبة الآن مع لاعبين آليين.</p>`}
     </div>
-    <button class="btn ghost" id="demo">تجربة بلا إنترنت (مع لاعبين آليين)</button>`);
-  const nm = () => { const v = $("#nm").value.trim(); if (!v) { toast("اكتب اسمك أولًا"); $("#nm").focus(); return null } me.name = v; store.set("ab_name", v); return v };
+    <button class="btn ghost" id="demo">تجربة بلا إنترنت (مع لاعبين آليين)</button>
+    ${foot()}`);
+  const nm = () => { const v = ($("#nm").value || "").trim(); if (!v) { $("#nmw").classList.remove("hide"); toast("اكتب اسمك أولًا"); $("#nm").focus(); return null } if (v !== me.name || me.google) saveName(v); return v };
   $("#mk").onclick = () => { if (nm()) createRoom() };
   $("#jn").onclick = () => { if (!nm()) return; const c = $("#cd").value.trim(); if (!/^\d{4}$/.test(c)) return toast("الرمز أربعة أرقام"); joinRoom(c) };
   $("#demo").onclick = () => { if (nm()) startDemo() };
+  const ch = $("#ch"); if (ch) ch.onclick = (e) => { e.preventDefault(); $("#gr").classList.add("hide"); $("#nmw").classList.remove("hide"); $("#nm").focus() };
+  const so = $("#so"); if (so) so.onclick = async (e) => { e.preventDefault(); try { await AUTH.signOut() } catch (er) {} };
+  pullSavedName();
+}
+
+function login() {
+  unwatchAll(); code = null; room = {};
+  const q = new URLSearchParams(location.search).get("room");
+  setView("login", `
+    ${logo()}
+    <p class="tag">${q ? "دعاك أحدهم للعب في الغرفة <b>" + esc(q) + "</b>. " : ""}سجّل دخولك بقوقل ليحفظ الموقع اسمك، أو تابع كضيف.</p>
+    <div class="card">
+      <button class="btn sun" id="gg"><span class="gl">G</span> المتابعة بحساب قوقل</button>
+      <div class="sep">أو</div>
+      <button class="btn ghost" id="gs">المتابعة كضيف</button>
+      <p class="small mut">كضيف تكتب اسمك في كل مرة. بحساب قوقل نحفظ اسمك فتدخل أسرع. لا نرسل أي رسائل ولا ننشر شيئًا باسمك.</p>
+    </div>
+    ${foot()}`);
+  $("#gs").onclick = () => { sess.set("ab_guest", "1"); setUser(null); home() };
+  $("#gg").onclick = signInGoogle;
+}
+async function signInGoogle() {
+  if (!AUTH) return toast("تسجيل الدخول غير متاح الآن");
+  const prov = new firebase.auth.GoogleAuthProvider();
+  try { await AUTH.signInWithPopup(prov) }
+  catch (e) {
+    const c = (e && e.code) || "";
+    if (c === "auth/popup-blocked" || c === "auth/operation-not-supported-in-this-environment") { try { return await AUTH.signInWithRedirect(prov) } catch (e2) { return toast("تعذّر فتح نافذة قوقل") } }
+    if (c === "auth/popup-closed-by-user" || c === "auth/cancelled-popup-request") return;
+    if (c === "auth/operation-not-allowed") return toast("تسجيل قوقل غير مفعّل بعد، تابع كضيف الآن");
+    if (c === "auth/unauthorized-domain") return toast("هذا النطاق غير مصرّح به لتسجيل قوقل بعد");
+    toast("تعذّر تسجيل الدخول (" + (c || "خطأ") + ")");
+  }
 }
 
 async function createRoom() {
@@ -333,5 +387,21 @@ function resultUpdate(st) {
 
 /* ================= الإقلاع ================= */
 initFirebase();
-window.__ab = { get DB() { return DB }, norm, core, isValid, scoreRound, CATS, startDemo, MockDB, get room() { return room }, get state() { return room.state }, startRound, home };
-home();
+window.__ab = { get DB() { return DB }, norm, core, isValid, scoreRound, CATS, startDemo, MockDB, get room() { return room }, get state() { return room.state }, startRound, home, login };
+(async function boot() {
+  const link = new URLSearchParams(location.search).get("room");
+  const seen = store.get("ab_seen"); store.set("ab_seen", "1");
+  let user = null;
+  if (AUTH) {
+    user = await new Promise((res) => { let done = false; const t = setTimeout(() => { if (!done) { done = true; res(null) } }, 3500);
+      const off = AUTH.onAuthStateChanged((u) => { if (done) return; done = true; clearTimeout(t); off(); res(u) }) });
+  }
+  setUser(user);
+  if (user || !AUTH || sess.get("ab_guest")) home();
+  else if (link && !seen) { sess.set("ab_guest", "1"); home() }   // أول زيارة عبر رابط غرفة: يُعامل كضيف مباشرة
+  else login();
+  if (AUTH) AUTH.onAuthStateChanged((u) => {
+    if (u && !me.google) { setUser(u); if (view === "login" || view === "home") home(); else pullSavedName() }
+    else if (!u && me.google) { setUser(null); sess.set("ab_guest", ""); if (view === "home") login() }
+  });
+})();

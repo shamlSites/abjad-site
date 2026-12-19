@@ -12,7 +12,14 @@
 1. أنشئ مشروع Firebase وفعّل Realtime Database، والصق `database.rules.json` في تبويب Rules.
 2. سجّل تطبيق ويب وانسخ القيم إلى `firebase-config.js` (مع `databaseURL`).
 3. اربط المستودع بمشروع Cloudflare Pages (بلا أمر بناء، والمجلد الجذر)، وأضف النطاق `abjad.shamlsites.com`.
-4. في Firebase → Authentication → Settings → Authorized domains لا حاجة لإضافة شيء (اللعبة لا تستخدم تسجيل الدخول).
+4. تسجيل الدخول: في Firebase → Authentication → Sign-in method فعّل `Google`. وفي Settings → Authorized domains أضف `abjad.shamlsites.com` (و`abjad-f55.pages.dev` للتجربة). بدون هذا يعمل الضيف فقط.
+5. بعد أي تعديل على `database.rules.json` انشره من تبويب Rules في Realtime Database.
+
+## الدخول
+- شاشة الدخول: قوقل أو ضيف. من يصل برابط غرفة لأول مرة يدخل كضيف مباشرة. من سجّل بقوقل يتخطى الشاشة ويُحفظ اسمه (على الجهاز وفي `users/{uid}/name`). الضيف يكتب اسمه في كل زيارة.
+
+## الخط
+شعار «أبجد» صورة (`img/wordmark.png`) مرسومة بخط ثمانية، ولم يُضمَّن ملف الخط في الموقع لأن ترخيصه يمنع إتاحته للتنزيل عبر الويب. لاستخدامه في النصوص راسل ask@thmanyah.com لرخصة ويب.
 
 ## القواعد الحالية (مؤقتة)
 - كلمة لم يكتبها غيرك: 10 نقاط. كلمة مشتركة: 5 نقاط. كلمة لا تبدأ بالحرف: 0.
