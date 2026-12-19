@@ -105,3 +105,4 @@ tr.me th{outline:2px solid var(--mint);outline-offset:-2px}
 .page ul,.page ol{padding-inline-start:22px;margin:4px 0}
 .page .card p{margin:0}
 .pts{display:flex;gap:8px;flex-wrap:wrap}.pts span{background:var(--bg2);border:2px solid var(--line);border-radius:12px;padding:8px 12px;font-weight:800}
+.himg{margin:6px 0 2px;line-height:1}.himg img{display:block}
