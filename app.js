@@ -113,7 +113,7 @@ function unwatchAll() { offs.forEach((f) => f()); offs = []; clearInterval(tick)
 /* ================= الشاشات ================= */
 const app = $("#app");
 function logo() { return `<a class="brand" href="/"><div class="mark">أ</div><img class="wm" src="/img/wordmark.png" alt="أبجد"></a>` }
-function foot() { return `<div class="foot"><a href="/how/">كيف تلعب</a><a href="/privacy/">الخصوصية</a><a href="/terms/">الشروط</a></div>` }
+function foot() { return `<div class="foot"><a href="/how/">طريقة اللعب</a><i>·</i><a href="/terms/">شروط الخدمة</a><i>·</i><a href="/privacy/">سياسة الخصوصية</a><i>·</i><a href="https://shamlsites.com" target="_blank" rel="noopener">موقع آخر من أعمالنا</a></div>` }
 function setView(v, html) { view = v; app.innerHTML = html }
 
 function home() {
