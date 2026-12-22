@@ -93,7 +93,7 @@ function saveName(v) {
 }
 async function pullSavedName() { // اسم محفوظ على حساب قوقل من جهاز آخر (إن سمحت القواعد)
   if (!me.google || me.name || !DB || !ONLINE) return;
-  try { const sn = await DB.ref("users/" + me.id + "/name").once("value"); const v = sn.val(); if (v) { me.name = v; store.set("ab_gname_" + me.id, v); if (view === "home") home() } } catch (e) {}
+  try { const sn = await DB.ref("users/" + me.id + "/name").once("value"); const v = sn.val(); if (v) { me.name = v; store.set("ab_gname_" + me.id, v); if (view === "home" || view === "invite") home() } } catch (e) {}
 }
 let code = null, room = {}, offs = [], tick = null, view = "", bots = [];
 const now = () => Date.now() + offset;
@@ -119,10 +119,33 @@ function logo() { return `<a class="brand" href="/"><div class="mark">أ</div><i
 function foot() { return `<div class="foot"><a href="/how/">طريقة اللعب</a><i>·</i><a href="/terms/">شروط الخدمة</a><i>·</i><a href="/privacy/">سياسة الخصوصية</a><i>·</i><a href="https://shamlsites.com" target="_blank" rel="noopener">موقع آخر من أعمالنا</a></div>` }
 function setView(v, html) { view = v; app.innerHTML = html }
 
+function invite(q) {
+  unwatchAll(); code = null; room = {};
+  setView("invite", `
+    ${logo()}
+    <p class="tag">دعاك أحدهم للعب في الغرفة <b>${esc(q)}</b>. اكتب اسمك وادخل مباشرة.</p>
+    <div class="card">
+      <label class="small mut">اسمك</label>
+      <input id="nm" maxlength="14" autocomplete="off" placeholder="مثال: سارة" value="${esc(me.name)}">
+      <button class="btn sun" id="go">دخول الغرفة</button>
+      <p class="small mut" style="text-align:center"><a href="#" id="oth">غرفة أخرى أو إنشاء غرفة</a></p>
+    </div>
+    ${foot()}`);
+  const go = async () => { const v = ($("#nm").value || "").trim(); if (!v) { toast("اكتب اسمك أولًا"); return $("#nm").focus() } saveName(v); $("#go").disabled = true; await joinRoom(q); if (!code) { $("#go").disabled = false; history.replaceState(null, "", location.pathname); home() } };
+  $("#go").onclick = go;
+  $("#nm").onkeydown = (e) => { if (e.key === "Enter") go() };
+  $("#oth").onclick = (e) => { e.preventDefault(); history.replaceState(null, "", location.pathname); home() };
+  pullSavedName();
+  if (me.name && !inviteTried) { inviteTried = true; go() }
+}
+let inviteTried = false;
+
 function home() {
+  const q0 = new URLSearchParams(location.search).get("room") || "";
+  if (/^\d{4}$/.test(q0) && fbReady()) return invite(q0);
   unwatchAll(); code = null; room = {};
   const can = fbReady();
-  const q = new URLSearchParams(location.search).get("room") || "";
+  const q = q0;
   const known = me.google && me.name;
   setView("home", `
     ${logo()}
@@ -239,6 +262,9 @@ function runBots(st) {
 /* ================= التوجيه بحسب حالة الغرفة ================= */
 let lastKey = "";
 function route() {
+  if (ONLINE && code && room.players && !room.players[me.id] && room.host !== me.id) {
+    unwatchAll(); code = null; room = {}; lastKey = ""; history.replaceState(null, "", location.pathname); toast("أزالك المضيف من الغرفة"); return home();
+  }
   const st = room.state || { status: "lobby", n: 0 };
   const key = st.status + ":" + st.n;
   if (key !== lastKey || (st.status === "lobby" && view !== "lobby")) {
@@ -258,7 +284,7 @@ const pname = (u) => esc((players()[u] || {}).name || "لاعب");
 function lobby() {
   setView("lobby", `
     ${logo()}
-    <div class="card"><div class="small mut" style="text-align:center">رمز الغرفة</div><div class="code">${esc(code)}</div>
+    <div class="card" style="position:relative">${isHost() ? `<button class="menu-btn" id="mn" aria-label="القائمة">☰</button>` : ""}<div class="small mut" style="text-align:center">رمز الغرفة</div><div class="code">${esc(code)}</div>
       ${ONLINE ? `<div class="qr" id="qr"></div><div class="small mut" style="text-align:center">امسح الرمز بكاميرا الجوال للدخول مباشرة</div><button class="btn ghost" id="sh">مشاركة رابط الغرفة</button>` : ""}</div>
     <div class="card"><div class="small mut">اللاعبون (<span id="pc">0</span>)</div><div class="chips" id="pl"></div></div>
     <div class="card ${isHost() ? "" : "hide"}" id="hs"><label class="small mut">مدة الجولة</label>
@@ -276,6 +302,7 @@ function lobby() {
   $("#st").onclick = () => startRound();
   $("#lv").onclick = leave;
   const sh = $("#sh"); if (sh) sh.onclick = shareRoom;
+  const mn = $("#mn"); if (mn) mn.onclick = hostMenu;
   lobbyUpdate();
 }
 let shownChips = new Set();
@@ -290,6 +317,17 @@ function lobbyUpdate() {
   const b = $("#st"); if (!b) return;
   if (isHost()) { b.textContent = ids.length < 2 ? "بانتظار لاعب آخر على الأقل" : "ابدأ الجولة"; b.disabled = ids.length < 2 }
   else { b.textContent = "بانتظار المضيف ليبدأ…"; b.disabled = true }
+}
+function hostMenu() {
+  const old = $("#hm"); if (old) return old.remove();
+  const d = document.createElement("div"); d.id = "hm"; d.className = "hmenu";
+  const others = Object.keys(players()).filter((u) => u !== me.id);
+  d.innerHTML = `<div class="hrow"><span>رمز الغرفة <b style="direction:ltr;display:inline-block">${esc(code)}</b></span><a href="#" id="hc">نسخ</a></div>
+    <div class="small mut" style="margin-top:8px">إزالة لاعب</div>
+    ${others.length ? others.map((u) => `<div class="hrow"><span>${pname(u)}</span><a href="#" class="hk" data-u="${esc(u)}">إزالة</a></div>`).join("") : `<div class="small mut">لا يوجد لاعبون آخرون</div>`}`;
+  $("#mn").parentNode.appendChild(d);
+  $("#hc").onclick = async (e) => { e.preventDefault(); try { await navigator.clipboard.writeText(code); toast("تم نسخ الرمز") } catch (er) { toast("الرمز " + code) } };
+  d.querySelectorAll(".hk").forEach((a) => a.onclick = (e) => { e.preventDefault(); const u = a.dataset.u; if (confirm("إزالة " + ((players()[u] || {}).name || "اللاعب") + " من الغرفة؟")) { R("players/" + u).remove(); d.remove() } });
 }
 async function shareRoom() {
   const url = roomUrl(), text = "تعال العب أبجد معي! رمز الغرفة " + code;
