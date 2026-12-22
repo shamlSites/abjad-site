@@ -117,7 +117,10 @@ function unwatchAll() { offs.forEach((f) => f()); offs = []; clearInterval(tick)
 const app = $("#app");
 function logo() { return `<a class="brand" href="/"><div class="mark">أ</div><img class="wm" src="/img/wordmark.png" alt="أبجد"></a>` }
 function foot() { return `<div class="foot"><a href="/how/">طريقة اللعب</a><i>·</i><a href="/terms/">شروط الخدمة</a><i>·</i><a href="/privacy/">سياسة الخصوصية</a><i>·</i><a href="https://shamlsites.com" target="_blank" rel="noopener">موقع آخر من أعمالنا</a></div>` }
-function setView(v, html) { view = v; app.innerHTML = html }
+function setView(v, html) {
+  view = v; app.innerHTML = html;
+  if ((v === "play" || v === "result") && code && room.host === me.id) { const b = document.createElement("button"); b.className = "menu-btn fab"; b.id = "mn"; b.setAttribute("aria-label", "القائمة"); b.textContent = "☰"; b.onclick = hostMenu; app.appendChild(b) }
+}
 
 function invite(q) {
   unwatchAll(); code = null; room = {};
@@ -325,7 +328,7 @@ function hostMenu() {
   d.innerHTML = `<div class="hrow"><span>رمز الغرفة <b style="direction:ltr;display:inline-block">${esc(code)}</b></span><a href="#" id="hc">نسخ</a></div>
     <div class="small mut" style="margin-top:8px">إزالة لاعب</div>
     ${others.length ? others.map((u) => `<div class="hrow"><span>${pname(u)}</span><a href="#" class="hk" data-u="${esc(u)}">إزالة</a></div>`).join("") : `<div class="small mut">لا يوجد لاعبون آخرون</div>`}`;
-  $("#mn").parentNode.appendChild(d);
+  const mb = $("#mn"); if (mb.classList.contains("fab")) d.classList.add("fixed"); mb.parentNode.appendChild(d);
   $("#hc").onclick = async (e) => { e.preventDefault(); try { await navigator.clipboard.writeText(code); toast("تم نسخ الرمز") } catch (er) { toast("الرمز " + code) } };
   d.querySelectorAll(".hk").forEach((a) => a.onclick = (e) => { e.preventDefault(); const u = a.dataset.u; if (confirm("إزالة " + ((players()[u] || {}).name || "اللاعب") + " من الغرفة؟")) { R("players/" + u).remove(); d.remove() } });
 }
